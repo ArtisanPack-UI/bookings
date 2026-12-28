@@ -16,8 +16,8 @@ declare( strict_types=1 );
 namespace ArtisanPackUI\Bookings\Integrations\Forms;
 
 use ArtisanPackUI\Bookings\Models\Service;
+use ArtisanPackUI\Bookings\Rules\BookableSlot;
 use ArtisanPackUI\Bookings\Services\BookingService;
-use Closure;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View as ViewFactory;
 
@@ -254,27 +254,17 @@ final class BookingSlotField
      * Bound to `ap.forms.validationRules`, which forms applies to each field's
      * rule list while building the validator that runs *before* a submission is
      * stored — the pre-save seam issue #118 needed. For a `booking_slot` field
-     * this appends one closure rule that re-asks {@see BookingService} whether the
+     * this appends one {@see BookableSlot} rule that asks {@see BookingService} whether the
      * slot the visitor chose is still bookable; a slot that went while the form
      * was open fails validation with a visitor-facing message, exactly as a bad
      * answer to any other field does, so the person is told to pick again rather
      * than shown a success for a booking that never lands. Every other field type
      * is handed straight back untouched.
      *
-     * The rule is deliberately narrow. It stays silent for an empty value — the
-     * field's own `required`/`nullable` rule owns that — and for a bare-instant
-     * value that names no service, which carries nothing this can resolve an
-     * availability from; those fall through to {@see FormBookingListener}, which
-     * still catches and logs whatever it cannot place. What it closes is the
-     * common case: the JavaScript picker's JSON slot, whose service and instant
-     * are exactly what a re-check needs.
-     *
-     * A value the picker could never have written — a JSON object missing its
-     * service or instant, or pinning a non-scalar provider — is neither an empty
-     * field nor a bare-instant fallback nor a slot that merely went unavailable.
-     * It is a tampered or broken payload, and letting it through would store the
-     * silent non-booking this rule exists to prevent, so it fails the field
-     * rather than being skipped.
+     * The slot must also be for a service the field was set up with. The value
+     * arrives from the browser and names its own service, so a slot for any other
+     * service is refused however free that time is, and so is every chosen time on
+     * a field with no service configured ({@see self::offersService()}).
      *
      * @since 1.0.0
      *
@@ -290,23 +280,7 @@ final class BookingSlotField
             return $rules;
         }
 
-        $rules[] = static function ( string $attribute, mixed $value, Closure $fail ): void {
-            [ $status, $slot ] = self::readSlot( $value );
-
-            if ( 'skip' === $status ) {
-                return;
-            }
-
-            if ( 'malformed' === $status ) {
-                $fail( __( 'The chosen time could not be read. Please choose another slot.' ) );
-
-                return;
-            }
-
-            if ( ! app( BookingService::class )->formSubmissionIsBookable( $slot ) ) {
-                $fail( __( 'That time is no longer available. Please choose another slot.' ) );
-            }
-        };
+        $rules[] = new BookableSlot( (array) ( $field->field_config ?? [] ) );
 
         return $rules;
     }
@@ -368,60 +342,43 @@ final class BookingSlotField
     }
 
     /**
-     * Classifies a submitted slot value for the availability rule.
+     * Reports whether a field's settings let it book a service.
      *
-     * The JavaScript picker writes its choice as the same small JSON object
-     * {@see FormBookingListener} reads — a string service and instant and a
-     * scalar (or null) provider — and only that shape can be re-checked here.
-     * The value is sorted into three outcomes:
+     * A submitted slot names its own service, and the browser it came from can
+     * name any. Both places that act on one — {@see BookableSlot} and
+     * {@see FormBookingListener} — ask this first, so a form only ever books the
+     * services its builder chose. A field with none chosen books nothing.
      *
-     * - `skip`: an empty value (the `required`/`nullable` rule owns it) or a
-     *   non-JSON bare instant that names no service (the listener owns it). The
-     *   rule stays silent so neither path is disturbed.
-     * - `malformed`: a JSON object the picker could not have written — a missing
-     *   or non-string service or instant, or a non-scalar provider. This is a
-     *   tampered or broken payload rather than a slot that went unavailable, so
-     *   the rule fails the field rather than storing the silent non-booking.
-     * - `ok`: a well-formed picked slot, returned as the array the availability
-     *   check takes.
+     * @since 1.2.3
      *
-     * @since 1.0.0
+     * @param  array<string, mixed>  $config  The field's `field_config`.
+     * @param  string  $slug  The service slug the submission named.
      *
-     * @param  mixed  $value  The submitted booking_slot value.
-     *
-     * @return array{0: string, 1: array{service_slug: string, start_time: string, provider_id: scalar|null}|null} The status and, when `ok`, the slot.
+     * @return bool True when the field was set up with the service.
      */
-    private static function readSlot( mixed $value ): array
+    public static function offersService( array $config, string $slug ): bool
     {
-        $raw = is_scalar( $value ) ? trim( (string) $value ) : '';
+        return in_array( trim( $slug ), self::serviceSlugs( $config ), true );
+    }
 
-        if ( '' === $raw ) {
-            return [ 'skip', null ];
-        }
-
-        $decoded = json_decode( $raw, true );
-
-        // A non-JSON value is the no-JavaScript bare-instant fallback the listener
-        // owns; leave it alone. `json_decode` returns null for a bare instant.
-        if ( ! is_array( $decoded ) ) {
-            return [ 'skip', null ];
-        }
-
-        $slug       = $decoded['service_slug'] ?? null;
-        $start      = $decoded['start'] ?? null;
-        $providerId = $decoded['provider_id'] ?? null;
-
-        if ( ! is_string( $slug ) || ! is_string( $start )
-            || '' === trim( $slug ) || '' === trim( $start )
-            || ( null !== $providerId && ! is_scalar( $providerId ) ) ) {
-            return [ 'malformed', null ];
-        }
-
-        return [ 'ok', [
-            'service_slug' => trim( $slug ),
-            'start_time'   => trim( $start ),
-            'provider_id'  => $providerId,
-        ] ];
+    /**
+     * Gets the service slugs chosen in a field's settings.
+     *
+     * @since 1.2.3
+     *
+     * @param  array<string, mixed>  $config  The field's `field_config`.
+     *
+     * @return array<int, string> The slugs, trimmed and without blanks.
+     */
+    public static function serviceSlugs( array $config ): array
+    {
+        return array_values( array_filter(
+            array_map(
+                static fn ( mixed $slug ): string => is_scalar( $slug ) ? trim( (string) $slug ) : '',
+                (array) ( $config[ self::CONFIG_SERVICES ] ?? [] ),
+            ),
+            static fn ( string $slug ): bool => '' !== $slug,
+        ) );
     }
 
     /**
@@ -439,7 +396,7 @@ final class BookingSlotField
         $config = (array) ( $field->field_config ?? [] );
 
         return ViewFactory::make( 'bookings::integrations.forms.booking-slot-picker', [
-            'services'    => self::pickerServices( (array) ( $config[ self::CONFIG_SERVICES ] ?? [] ) ),
+            'services'    => self::pickerServices( self::serviceSlugs( $config ) ),
             'fieldName'   => (string) ( $field->name ?? '' ),
             'preview'     => $preview,
             'label'       => (string) ( $field->label ?? '' ),
@@ -467,11 +424,6 @@ final class BookingSlotField
      */
     private static function pickerServices( array $slugs ): array
     {
-        $slugs = array_values( array_filter( array_map(
-            static fn ( $slug ): string => trim( (string) $slug ),
-            $slugs,
-        ) ) );
-
         if ( [] === $slugs ) {
             return [];
         }

@@ -7,7 +7,6 @@ use ArtisanPackUI\Bookings\Livewire\Admin\AvailabilityEditor;
 use ArtisanPackUI\Bookings\Models\AvailabilityOverride;
 use ArtisanPackUI\Bookings\Models\AvailabilitySchedule;
 use ArtisanPackUI\Bookings\Models\ServiceProvider;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Concerns\TestsWithSqlite;
@@ -33,8 +32,8 @@ describe( 'loading availability', function (): void {
     } );
 
     it( 'refuses a provider it cannot find', function (): void {
-        Livewire::test( AvailabilityEditor::class, [ 'providerId' => 999999 ] );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( AvailabilityEditor::class, [ 'providerId' => 999999 ] ) );
+    } );
 } );
 
 describe( 'editing the rows', function (): void {

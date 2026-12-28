@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 use ArtisanPackUI\Bookings\Livewire\Admin\WebhooksIndex;
 use ArtisanPackUI\Bookings\Models\Webhook;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Concerns\TestsWithSqlite;
@@ -111,7 +110,7 @@ describe( 'tenant isolation', function (): void {
 
         scopeToSite( 1 );
 
-        Livewire::test( WebhooksIndex::class )
-            ->call( 'enable', $theirs->id );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( WebhooksIndex::class )
+            ->call( 'enable', $theirs->id ) );
+    } );
 } );

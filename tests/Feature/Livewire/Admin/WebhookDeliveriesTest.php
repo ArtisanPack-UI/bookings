@@ -6,7 +6,6 @@ use ArtisanPackUI\Bookings\Jobs\DispatchWebhookDelivery;
 use ArtisanPackUI\Bookings\Livewire\Admin\WebhookDeliveries;
 use ArtisanPackUI\Bookings\Models\Webhook;
 use ArtisanPackUI\Bookings\Models\WebhookDelivery;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
@@ -110,9 +109,9 @@ describe( 'replaying a delivery', function (): void {
 
         $webhook->delete();
 
-        Livewire::test( WebhookDeliveries::class )
-            ->call( 'replay', $delivery->id );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( WebhookDeliveries::class )
+            ->call( 'replay', $delivery->id ) );
+    } );
 
     it( 'refuses to replay onto a disabled endpoint', function (): void {
         Queue::fake();
@@ -168,7 +167,7 @@ describe( 'tenant isolation', function (): void {
 
         scopeToSite( 1 );
 
-        Livewire::test( WebhookDeliveries::class )
-            ->call( 'replay', $theirDelivery->id );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( WebhookDeliveries::class )
+            ->call( 'replay', $theirDelivery->id ) );
+    } );
 } );

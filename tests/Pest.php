@@ -33,6 +33,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\FixedSiteResolver;
@@ -1180,4 +1181,30 @@ function serviceWorkedEveryDayIn( string $timezone, string $start = '09:00', str
     );
 
     return [ $service, $provider ];
+}
+
+/**
+ * Asserts that a Livewire call is refused because the record cannot be found.
+ *
+ * Livewire's test harness has reported a `ModelNotFoundException` two ways: older
+ * releases let it escape the test, newer ones render it as the 404 a browser
+ * would get. Both mean `findOrFail` refused, and this package supports both.
+ *
+ * @since 1.2.3
+ *
+ * @param  Closure  $livewire  Runs the call and returns the Livewire test.
+ *
+ * @return void
+ */
+function assertLivewireNotFound( Closure $livewire ): void
+{
+    try {
+        $component = $livewire();
+    } catch ( ModelNotFoundException $exception ) {
+        expect( $exception )->toBeInstanceOf( ModelNotFoundException::class );
+
+        return;
+    }
+
+    $component->assertStatus( 404 );
 }

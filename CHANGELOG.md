@@ -10,6 +10,10 @@ shipped hook is treated as breaking.
 
 ## [Unreleased]
 
+### Fixed
+
+- A `booking_slot` form field only books the services chosen in its settings. The submitted slot names its own service, and nothing compared that name with the field's `service_slugs`, so an edited request could book any active service through a form set up for a different one. Availability, notice periods and contact details were still checked. The field's validation rule and `FormBookingListener` now both refuse a service that isn't on the list, including one named by the `_booking_service_slug` fallback field. **A field with no service chosen now books nothing:** it already showed a notice instead of a picker, but a form that skipped the picker and relied on `_booking_service_slug` alone has to choose that service in the field's settings (`ArtisanPack-UI/bookings#241`).
+
 ## [1.2.2] - 2026-08-31
 
 ### Fixed

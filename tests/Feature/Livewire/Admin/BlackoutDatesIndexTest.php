@@ -5,7 +5,6 @@ declare( strict_types=1 );
 use ArtisanPackUI\Bookings\Livewire\Admin\BlackoutDatesIndex;
 use ArtisanPackUI\Bookings\Models\Service;
 use ArtisanPackUI\Bookings\Models\ServiceBlackoutDate;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Concerns\TestsWithSqlite;
@@ -274,9 +273,9 @@ describe( 'tenant isolation', function (): void {
 
         scopeToSite( 1 );
 
-        Livewire::test( BlackoutDatesIndex::class )
-            ->call( 'edit', $theirs->id );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( BlackoutDatesIndex::class )
+            ->call( 'edit', $theirs->id ) );
+    } );
 
     it( 'cannot delete a blackout belonging to another site', function (): void {
         scopeToSite( 2 );
@@ -284,15 +283,10 @@ describe( 'tenant isolation', function (): void {
 
         scopeToSite( 1 );
 
-        try {
-            Livewire::test( BlackoutDatesIndex::class )
-                ->call( 'delete', $theirs->id );
-
-            $this->fail( 'The cross-site delete was not refused.' );
-        } catch ( ModelNotFoundException ) {
-            // The site scope hid the row, so findOrFail threw rather than
-            // deleting it — which is exactly the isolation being asserted.
-        }
+        // The site scope hides the row, so findOrFail refuses rather than
+        // deleting it, which is exactly the isolation being asserted.
+        assertLivewireNotFound( static fn () => Livewire::test( BlackoutDatesIndex::class )
+            ->call( 'delete', $theirs->id ) );
 
         scopeToSite( 2 );
 

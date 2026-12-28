@@ -5,7 +5,6 @@ declare( strict_types=1 );
 use ArtisanPackUI\Bookings\Livewire\Admin\CalendarConnectionsIndex;
 use ArtisanPackUI\Bookings\Models\CalendarConnection;
 use ArtisanPackUI\Bookings\Models\ServiceProvider;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Concerns\TestsWithSqlite;
@@ -113,9 +112,9 @@ describe( 'tenant isolation', function (): void {
 
         scopeToSite( 1 );
 
-        Livewire::test( CalendarConnectionsIndex::class )
-            ->call( 'reconnect', $theirs->id );
-    } )->throws( ModelNotFoundException::class );
+        assertLivewireNotFound( static fn () => Livewire::test( CalendarConnectionsIndex::class )
+            ->call( 'reconnect', $theirs->id ) );
+    } );
 
     it( 'does not list another site\'s connections', function (): void {
         scopeToSite( 2 );

@@ -34,6 +34,8 @@ Turn the config off to wire the field type and listener by hand.
 - it assigns a provider through the service's strategy,
 - and it fires `ap.bookings.creating`, `ap.bookings.created`, and `ap.bookings.confirmed`.
 
+Only the services chosen in the field's settings can be booked. Whether the slot or the `_booking_service_slug` fallback field named it, the validation rule refuses any other service before the submission is stored, and the listener logs and skips it. A field with no service chosen books nothing.
+
 A submission with no `booking_slot` field is ignored. Expected booking failures — the slot has gone, the service was withdrawn, the intake answers were invalid — are caught and logged so the form submission itself still succeeds; only unexpected errors surface.
 
 > **Note:** forms' `FormSubmitted` event is dispatched after the submission's values are committed (it implements `ShouldDispatchAfterCommit`), so the listener always sees a complete submission.
