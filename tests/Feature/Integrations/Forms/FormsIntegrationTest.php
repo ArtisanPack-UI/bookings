@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 use ArtisanPackUI\Bookings\Integrations\Forms\BookingSlotField;
 use ArtisanPackUI\Bookings\Integrations\Forms\FormsIntegration;
+use ArtisanPackUI\Bookings\Rules\BookableSlot;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
 use Tests\Concerns\TestsWithSqlite;
 
 uses( TestsWithSqlite::class, RefreshDatabase::class );
@@ -82,32 +84,26 @@ function pickedSlotValue( string $serviceSlug, CarbonImmutable $start ): string
 /**
  * Runs the booking_slot availability rule over a submitted value.
  *
- * Stands the `ap.forms.validationRules` filter up the way forms does, pulls the
- * closure rule it appends for a booking_slot field, and runs it — returning the
- * messages it failed with, so a test can assert on visitor-facing feedback the
- * way Laravel's validator would surface it.
+ * Applies the `ap.forms.validationRules` filter and validates the way forms does,
+ * with every answer nested under `formData`, and returns the messages a visitor
+ * would see.
  *
  * @param  object  $field  The field being validated.
  * @param  mixed  $value  The submitted value.
+ * @param  array<string, mixed>  $answers  The form's other answers, by field name.
  *
  * @return array<int, string> The failure messages, empty when the value passed.
  */
-function runSlotValidationRules( object $field, mixed $value ): array
+function runSlotValidationRules( object $field, mixed $value, array $answers = [] ): array
 {
     addFilter( 'ap.forms.validationRules', [ BookingSlotField::class, 'validationRules' ] );
 
-    $rules  = applyFilters( 'ap.forms.validationRules', [ 'nullable' ], $field );
-    $errors = [];
+    $rules = applyFilters( 'ap.forms.validationRules', [ 'nullable' ], $field );
 
-    foreach ( $rules as $rule ) {
-        if ( $rule instanceof Closure ) {
-            $rule( 'formData.appointment', $value, static function ( string $message ) use ( &$errors ): void {
-                $errors[] = $message;
-            } );
-        }
-    }
-
-    return $errors;
+    return Validator::make(
+        [ 'formData' => [ 'appointment' => $value ] + $answers ],
+        [ 'formData.appointment' => $rules ],
+    )->errors()->all();
 }
 
 describe( 'the forms integration', function (): void {
@@ -176,7 +172,7 @@ describe( 'the forms integration', function (): void {
         $rules = applyFilters( 'ap.forms.validationRules', [ 'nullable' ], unconfiguredBookingSlotField() );
 
         expect( $rules )->toHaveCount( 2 )
-            ->and( $rules[1] )->toBeInstanceOf( Closure::class );
+            ->and( $rules[1] )->toBeInstanceOf( BookableSlot::class );
     } );
 
     it( 'leaves another field type\'s validation rules untouched', function (): void {
@@ -301,6 +297,54 @@ describe( 'the forms integration', function (): void {
         $errors = runSlotValidationRules(
             configuredBookingSlotField( 'another-service', $service->slug ),
             pickedSlotValue( $service->slug, bookingStart() ),
+        );
+
+        expect( $errors )->toBe( [] );
+    } );
+
+    it( 'fails a bare instant whose fallback names a service the field does not offer', function ( mixed $slug ): void {
+        [ $service ] = bookableService();
+
+        $errors = runSlotValidationRules(
+            configuredBookingSlotField( 'another-service' ),
+            bookingStart()->toIso8601String(),
+            [ '_booking_service_slug' => $slug ?? $service->slug ],
+        );
+
+        expect( $errors )->toHaveCount( 1 )
+            ->and( $errors[0] )->toContain( 'no longer available' );
+    } )->with( [
+        'an active service'   => [ null ],
+        'no real service'     => [ 'no-such-service' ],
+        'a value of any kind' => [ [ 'another-service' ] ],
+    ] );
+
+    it( 'passes a bare instant whose fallback names a service the field offers, or none yet', function ( string $slug ): void {
+        $errors = runSlotValidationRules(
+            configuredBookingSlotField( 'haircut' ),
+            bookingStart()->toIso8601String(),
+            [ '_booking_service_slug' => $slug ],
+        );
+
+        expect( $errors )->toBe( [] );
+    } )->with( [ 'haircut', ' haircut ', '' ] );
+
+    it( 'reads the fallback service when the answers are nested under data, as in the submit API', function (): void {
+        $validator = Validator::make(
+            [ 'data' => [ 'appointment' => bookingStart()->toIso8601String(), '_booking_service_slug' => 'another-service' ] ],
+            [ 'data.appointment' => BookingSlotField::validationRules( [], configuredBookingSlotField( 'haircut' ) ) ],
+        );
+
+        expect( $validator->errors()->all() )->toHaveCount( 1 );
+    } );
+
+    it( 'ignores the fallback service when the slot names its own', function (): void {
+        [ $service ] = bookableService();
+
+        $errors = runSlotValidationRules(
+            configuredBookingSlotField( $service->slug ),
+            pickedSlotValue( $service->slug, bookingStart() ),
+            [ '_booking_service_slug' => 'another-service' ],
         );
 
         expect( $errors )->toBe( [] );
