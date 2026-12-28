@@ -48,6 +48,21 @@ function unconfiguredBookingSlotField(): object
 }
 
 /**
+ * Builds a booking_slot field that books the given services.
+ *
+ * @param  string  ...$slugs  The slugs chosen in the field's settings.
+ *
+ * @return object The field.
+ */
+function configuredBookingSlotField( string ...$slugs ): object
+{
+    $field               = unconfiguredBookingSlotField();
+    $field->field_config = [ BookingSlotField::CONFIG_SERVICES => $slugs ];
+
+    return $field;
+}
+
+/**
  * Encodes a picked slot the way the JavaScript picker writes it.
  *
  * @param  string  $serviceSlug  The service the visitor chose.
@@ -183,7 +198,7 @@ describe( 'the forms integration', function (): void {
         ] ) );
 
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( $service->slug ),
             pickedSlotValue( $service->slug, bookingStart() ),
         );
 
@@ -195,7 +210,7 @@ describe( 'the forms integration', function (): void {
         [ $service ] = bookableService();
 
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( $service->slug ),
             pickedSlotValue( $service->slug, bookingStart() ),
         );
 
@@ -204,7 +219,7 @@ describe( 'the forms integration', function (): void {
 
     it( 'fails the submission when the picked slot names a withdrawn service', function (): void {
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( 'no-such-service' ),
             pickedSlotValue( 'no-such-service', bookingStart() ),
         );
 
@@ -221,7 +236,7 @@ describe( 'the forms integration', function (): void {
         // A no-JavaScript fallback sends the instant alone; the listener owns
         // resolving its service, so there is nothing to re-check here.
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( $service->slug ),
             bookingStart()->toIso8601String(),
         );
 
@@ -230,7 +245,7 @@ describe( 'the forms integration', function (): void {
 
     it( 'fails a JSON slot object missing its service', function (): void {
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( 'haircut' ),
             (string) json_encode( [ 'start' => bookingStart()->toIso8601String() ] ),
         );
 
@@ -242,7 +257,7 @@ describe( 'the forms integration', function (): void {
         [ $service ] = bookableService();
 
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( $service->slug ),
             (string) json_encode( [ 'service_slug' => $service->slug ] ),
         );
 
@@ -254,7 +269,7 @@ describe( 'the forms integration', function (): void {
         [ $service ] = bookableService();
 
         $errors = runSlotValidationRules(
-            unconfiguredBookingSlotField(),
+            configuredBookingSlotField( $service->slug ),
             (string) json_encode( [
                 'service_slug' => $service->slug,
                 'start'        => bookingStart()->toIso8601String(),
@@ -264,5 +279,44 @@ describe( 'the forms integration', function (): void {
 
         expect( $errors )->toHaveCount( 1 )
             ->and( $errors[0] )->toContain( 'could not be read' );
+    } );
+
+    it( 'fails a slot for a service the field was not set up for', function (): void {
+        [ $service ] = bookableService();
+
+        // The service is active and the time is free: only the field's own
+        // settings say no.
+        $errors = runSlotValidationRules(
+            configuredBookingSlotField( 'another-service' ),
+            pickedSlotValue( $service->slug, bookingStart() ),
+        );
+
+        expect( $errors )->toHaveCount( 1 )
+            ->and( $errors[0] )->toContain( 'no longer available' );
+    } );
+
+    it( 'passes a slot for any one of the services the field lists', function (): void {
+        [ $service ] = bookableService();
+
+        $errors = runSlotValidationRules(
+            configuredBookingSlotField( 'another-service', $service->slug ),
+            pickedSlotValue( $service->slug, bookingStart() ),
+        );
+
+        expect( $errors )->toBe( [] );
+    } );
+
+    it( 'fails any chosen time on a field with no service configured', function (): void {
+        [ $service ] = bookableService();
+
+        $values = [
+            pickedSlotValue( $service->slug, bookingStart() ),
+            bookingStart()->toIso8601String(),
+        ];
+
+        foreach ( $values as $value ) {
+            expect( runSlotValidationRules( unconfiguredBookingSlotField(), $value ) )->toHaveCount( 1 );
+            removeAllFilters( 'ap.forms.validationRules' );
+        }
     } );
 } );

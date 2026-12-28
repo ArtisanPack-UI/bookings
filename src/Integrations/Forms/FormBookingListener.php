@@ -47,6 +47,10 @@ use InvalidArgumentException;
  * every forms submission exposes, because forms is a `suggest` and this listener
  * is only ever bound behind {@see FormsIntegration}'s gate.
  *
+ * Only the services chosen in the field's settings are booked. The slot and the
+ * fallback field both arrive from the browser, so whichever names the service is
+ * held to that list here as well as in the field's validation rule.
+ *
  * A booking that cannot be placed — the slot went while the form was open, the
  * service was withdrawn, the intake answers do not satisfy the schema — must not
  * take the form submission down with it. The submission is already stored by the
@@ -161,6 +165,14 @@ final class FormBookingListener
 
         if ( '' === trim( $serviceSlug ) ) {
             Log::warning( 'ArtisanPack UI Bookings: a booking form submission named no service.' );
+
+            return;
+        }
+
+        if ( ! BookingSlotField::offersService( $config, $serviceSlug ) ) {
+            Log::warning( 'ArtisanPack UI Bookings: a booking form submission named a service its field does not offer.', [
+                'service_slug' => $serviceSlug,
+            ] );
 
             return;
         }

@@ -261,6 +261,11 @@ final class BookingSlotField
      * than shown a success for a booking that never lands. Every other field type
      * is handed straight back untouched.
      *
+     * The slot must also be for a service the field was set up with. The value
+     * arrives from the browser and names its own service, so a slot for any other
+     * service is refused however free that time is, and so is every chosen time on
+     * a field with no service configured ({@see self::offersService()}).
+     *
      * The rule is deliberately narrow. It stays silent for an empty value — the
      * field's own `required`/`nullable` rule owns that — and for a bare-instant
      * value that names no service, which carries nothing this can resolve an
@@ -290,10 +295,18 @@ final class BookingSlotField
             return $rules;
         }
 
-        $rules[] = static function ( string $attribute, mixed $value, Closure $fail ): void {
+        $config = (array) ( $field->field_config ?? [] );
+
+        $rules[] = static function ( string $attribute, mixed $value, Closure $fail ) use ( $config ): void {
             [ $status, $slot ] = self::readSlot( $value );
 
             if ( 'skip' === $status ) {
+                // A bare instant names no service to check here, but a field with
+                // none configured offered no time to choose in the first place.
+                if ( [] === self::serviceSlugs( $config ) && is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+                    $fail( __( 'That time is no longer available. Please choose another slot.' ) );
+                }
+
                 return;
             }
 
@@ -303,7 +316,8 @@ final class BookingSlotField
                 return;
             }
 
-            if ( ! app( BookingService::class )->formSubmissionIsBookable( $slot ) ) {
+            if ( ! self::offersService( $config, $slot['service_slug'] )
+                || ! app( BookingService::class )->formSubmissionIsBookable( $slot ) ) {
                 $fail( __( 'That time is no longer available. Please choose another slot.' ) );
             }
         };
@@ -365,6 +379,46 @@ final class BookingSlotField
             'services'     => self::activeServices(),
             'fieldOptions' => self::formFieldOptions( $form, $field ),
         ] )->render();
+    }
+
+    /**
+     * Reports whether a field's settings let it book a service.
+     *
+     * A submitted slot names its own service, and the browser it came from can
+     * name any. Both places that act on one — {@see self::validationRules()} and
+     * {@see FormBookingListener} — ask this first, so a form only ever books the
+     * services its builder chose. A field with none chosen books nothing.
+     *
+     * @since 1.2.3
+     *
+     * @param  array<string, mixed>  $config  The field's `field_config`.
+     * @param  string  $slug  The service slug the submission named.
+     *
+     * @return bool True when the field was set up with the service.
+     */
+    public static function offersService( array $config, string $slug ): bool
+    {
+        return in_array( trim( $slug ), self::serviceSlugs( $config ), true );
+    }
+
+    /**
+     * Gets the service slugs chosen in a field's settings.
+     *
+     * @since 1.2.3
+     *
+     * @param  array<string, mixed>  $config  The field's `field_config`.
+     *
+     * @return array<int, string> The slugs, trimmed and without blanks.
+     */
+    private static function serviceSlugs( array $config ): array
+    {
+        return array_values( array_filter(
+            array_map(
+                static fn ( mixed $slug ): string => is_scalar( $slug ) ? trim( (string) $slug ) : '',
+                (array) ( $config[ self::CONFIG_SERVICES ] ?? [] ),
+            ),
+            static fn ( string $slug ): bool => '' !== $slug,
+        ) );
     }
 
     /**
@@ -439,7 +493,7 @@ final class BookingSlotField
         $config = (array) ( $field->field_config ?? [] );
 
         return ViewFactory::make( 'bookings::integrations.forms.booking-slot-picker', [
-            'services'    => self::pickerServices( (array) ( $config[ self::CONFIG_SERVICES ] ?? [] ) ),
+            'services'    => self::pickerServices( self::serviceSlugs( $config ) ),
             'fieldName'   => (string) ( $field->name ?? '' ),
             'preview'     => $preview,
             'label'       => (string) ( $field->label ?? '' ),
@@ -467,11 +521,6 @@ final class BookingSlotField
      */
     private static function pickerServices( array $slugs ): array
     {
-        $slugs = array_values( array_filter( array_map(
-            static fn ( $slug ): string => trim( (string) $slug ),
-            $slugs,
-        ) ) );
-
         if ( [] === $slugs ) {
             return [];
         }

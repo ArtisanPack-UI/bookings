@@ -72,9 +72,10 @@ describe( 'the form booking listener', function (): void {
                 'type'   => 'booking_slot',
                 'value'  => bookingSlotValue( $service->slug ),
                 'config' => [
-                    'name_field'  => 'full_name',
-                    'email_field' => 'work_email',
-                    'phone_field' => 'mobile',
+                    'service_slugs' => [ $service->slug ],
+                    'name_field'    => 'full_name',
+                    'email_field'   => 'work_email',
+                    'phone_field'   => 'mobile',
                 ],
             ],
             [ 'name' => 'full_name', 'type' => 'text', 'value' => 'Lee Park' ],
@@ -101,7 +102,7 @@ describe( 'the form booking listener', function (): void {
                 'name'   => 'appointment',
                 'type'   => 'booking_slot',
                 'value'  => bookingSlotValue( $service->slug ),
-                'config' => [ 'optin_field' => 'newsletter' ],
+                'config' => [ 'service_slugs' => [ $service->slug ], 'optin_field' => 'newsletter' ],
             ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
@@ -119,7 +120,7 @@ describe( 'the form booking listener', function (): void {
                 'name'   => 'appointment',
                 'type'   => 'booking_slot',
                 'value'  => bookingSlotValue( $service->slug ),
-                'config' => [ 'optin_field' => 'newsletter' ],
+                'config' => [ 'service_slugs' => [ $service->slug ], 'optin_field' => 'newsletter' ],
             ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
@@ -133,7 +134,7 @@ describe( 'the form booking listener', function (): void {
         [ $service ] = bookableService();
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ) ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ), 'config' => [ 'service_slugs' => [ $service->slug ] ] ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
         ] );
@@ -145,7 +146,7 @@ describe( 'the form booking listener', function (): void {
         [ $service ] = bookableService();
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ) ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ), 'config' => [ 'service_slugs' => [ $service->slug ] ] ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
         ] );
@@ -164,7 +165,7 @@ describe( 'the form booking listener', function (): void {
         ] );
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => $value ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => $value, 'config' => [ 'service_slugs' => [ $service->slug ] ] ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
         ] );
@@ -180,7 +181,7 @@ describe( 'the form booking listener', function (): void {
                 'name'   => 'appointment',
                 'type'   => 'booking_slot',
                 'value'  => bookingSlotValue( $service->slug ),
-                'config' => [ 'name_field' => 'full_name' ],
+                'config' => [ 'service_slugs' => [ $service->slug ], 'name_field' => 'full_name' ],
             ],
             [ 'name' => 'full_name', 'type' => 'text', 'value' => '' ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Fallback Name' ],
@@ -194,7 +195,7 @@ describe( 'the form booking listener', function (): void {
         [ $service ] = bookableService();
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ) ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ), 'config' => [ 'service_slugs' => [ $service->slug ] ] ],
             [ 'name' => 'your_email', 'type' => 'email', 'value' => 'plain@example.test' ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Plain Name' ],
         ] );
@@ -233,7 +234,7 @@ describe( 'the form booking listener', function (): void {
         Log::spy();
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( 'no-such-service' ) ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( 'no-such-service' ), 'config' => [ 'service_slugs' => [ 'no-such-service' ] ] ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
         ] );
 
@@ -246,12 +247,53 @@ describe( 'the form booking listener', function (): void {
         [ $service ] = bookableService();
 
         handleFormSubmission( [
-            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingStart()->toIso8601String() ],
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingStart()->toIso8601String(), 'config' => [ 'service_slugs' => [ $service->slug ] ] ],
             [ 'name' => '_booking_service_slug', 'type' => 'hidden', 'value' => $service->slug ],
             [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
             [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
         ] );
 
         expect( Booking::query()->first()?->service_id )->toBe( $service->id );
+    } );
+
+    it( 'refuses a service the field was not set up for', function (): void {
+        Log::spy();
+
+        [ $service ] = bookableService();
+
+        handleFormSubmission( [
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ), 'config' => [ 'service_slugs' => [ 'another-service' ] ] ],
+            [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
+            [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
+        ] );
+
+        expect( Booking::query()->count() )->toBe( 0 );
+
+        Log::shouldHaveReceived( 'warning' )->once();
+    } );
+
+    it( 'holds the fallback field to the same list of services', function (): void {
+        [ $service ] = bookableService();
+
+        handleFormSubmission( [
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingStart()->toIso8601String(), 'config' => [ 'service_slugs' => [ 'another-service' ] ] ],
+            [ 'name' => '_booking_service_slug', 'type' => 'hidden', 'value' => $service->slug ],
+            [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
+            [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
+        ] );
+
+        expect( Booking::query()->count() )->toBe( 0 );
+    } );
+
+    it( 'books nothing for a field with no service configured', function (): void {
+        [ $service ] = bookableService();
+
+        handleFormSubmission( [
+            [ 'name' => 'appointment', 'type' => 'booking_slot', 'value' => bookingSlotValue( $service->slug ) ],
+            [ 'name' => 'email', 'type' => 'email', 'value' => 'lee@example.test' ],
+            [ 'name' => 'name', 'type' => 'text', 'value' => 'Lee Park' ],
+        ] );
+
+        expect( Booking::query()->count() )->toBe( 0 );
     } );
 } );
